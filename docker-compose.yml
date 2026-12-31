@@ -1,0 +1,77 @@
+name: sentinelops
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: sentinelops-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in backend/.env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in backend/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in backend/.env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5437}:5432"
+    volumes:
+      - sentinelops-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks: [sentinelops-internal]
+
+  redis:
+    image: redis:7-alpine
+    container_name: sentinelops-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6382}:6379"
+    volumes:
+      - sentinelops-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [sentinelops-internal]
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sentinelops-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-sentinelops}
+      DATABASE_USERNAME: ${POSTGRES_USER:?Set POSTGRES_USER in backend/.env}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in backend/.env}
+      SERVER_PORT: 8081
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    ports:
+      - "127.0.0.1:${SERVER_PORT:-8082}:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    networks: [sentinelops-internal]
+
+volumes:
+  sentinelops-postgres-data:
+    name: sentinelops-postgres-data
+  sentinelops-redis-data:
+    name: sentinelops-redis-data
+
+networks:
+  sentinelops-internal:
+    name: sentinelops-internal
+    driver: bridge

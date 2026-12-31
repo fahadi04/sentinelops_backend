@@ -14,6 +14,7 @@ CREATE TABLE services (
 );
 CREATE INDEX ix_services_org_created ON services (organization_id, created_at DESC);
 CREATE INDEX ix_services_org_status ON services (organization_id, status, name);
+CREATE UNIQUE INDEX uq_services_org_name_lower ON services (organization_id, lower(name));
 
 CREATE TABLE environments (
     id UUID PRIMARY KEY,

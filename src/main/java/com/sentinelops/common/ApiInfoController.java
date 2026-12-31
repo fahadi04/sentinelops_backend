@@ -17,6 +17,6 @@ public class ApiInfoController {
 
     @GetMapping("/info")
     public Map<String, String> info() {
-        return Map.of("name", "SentinelOps", "apiVersion", "v1", "applicationVersion", applicationVersion, "phase", "phase4");
+        return Map.of("name", "SentinelOps", "apiVersion", "v1", "applicationVersion", applicationVersion, "phase", "phase7");
     }
 }

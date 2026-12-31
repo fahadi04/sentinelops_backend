@@ -13,6 +13,6 @@ class ApiInfoControllerTest {
         assertThat(response).containsEntry("name", "SentinelOps")
                 .containsEntry("apiVersion", "v1")
                 .containsEntry("applicationVersion", "0.1.0-SNAPSHOT")
-                .containsEntry("phase", "phase2");
+                .containsEntry("phase", "phase7");
     }
 }

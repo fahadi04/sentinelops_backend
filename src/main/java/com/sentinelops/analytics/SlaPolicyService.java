@@ -1,0 +1,27 @@
+package com.sentinelops.analytics;
+
+import com.sentinelops.analytics.SlaDtos.*;
+import com.sentinelops.common.ApiException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.sql.Timestamp;
+import java.time.*;
+import java.util.*;
+
+@Service
+public class SlaPolicyService {
+    private final JdbcTemplate jdbc;
+    public SlaPolicyService(JdbcTemplate jdbc){this.jdbc=jdbc;}
+    private final org.springframework.jdbc.core.RowMapper<PolicyView> row=(r,n)->new PolicyView((UUID)r.getObject("id"),(UUID)r.getObject("organization_id"),r.getString("name"),r.getString("description"),(UUID)r.getObject("service_id"),r.getString("service_name"),(UUID)r.getObject("environment_id"),r.getString("environment_name"),r.getString("severity"),r.getInt("response_target_seconds"),r.getInt("resolution_target_seconds"),r.getBoolean("enabled"),r.getTimestamp("effective_from").toInstant(),r.getString("timezone"),r.getTimestamp("created_at").toInstant(),r.getTimestamp("updated_at").toInstant());
+    private String from(){return " FROM sla_policies p LEFT JOIN services s ON s.organization_id=p.organization_id AND s.id=p.service_id LEFT JOIN environments e ON e.organization_id=p.organization_id AND e.id=p.environment_id ";}
+    private ApiException missing(){return new ApiException(HttpStatus.NOT_FOUND,"SLA_POLICY_NOT_FOUND","SLA policy was not found");}
+    private void validate(UUID org,PolicyRequest r){if(r.environmentId()!=null&&r.serviceId()==null)throw new ApiException(HttpStatus.BAD_REQUEST,"SLA_ENVIRONMENT_NEEDS_SERVICE","Choose a service when limiting a policy to an environment");if(r.serviceId()!=null&&jdbc.queryForList("SELECT 1 FROM services WHERE organization_id=? AND id=?",Integer.class,org,r.serviceId()).isEmpty())throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_SERVICE","Service must belong to this organization");if(r.environmentId()!=null&&jdbc.queryForList("SELECT 1 FROM environments WHERE organization_id=? AND service_id=? AND id=?",Integer.class,org,r.serviceId(),r.environmentId()).isEmpty())throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_ENVIRONMENT","Environment must belong to the selected organization service");if(r.severity()!=null&&!Set.of("CRITICAL","HIGH","MEDIUM","LOW").contains(r.severity()))throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_SLA_SEVERITY","Severity must be CRITICAL, HIGH, MEDIUM, or LOW");try{ZoneId.of(r.timezone());}catch(Exception e){throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_TIMEZONE","Use a valid IANA timezone name");}}
+    @Transactional(readOnly=true) public List<PolicyView> list(UUID org){return jdbc.query("SELECT p.*,s.name service_name,e.name environment_name"+from()+" WHERE p.organization_id=? ORDER BY p.enabled DESC,p.name",row,org);}
+    @Transactional(readOnly=true) public PolicyView get(UUID org,UUID id){return jdbc.query("SELECT p.*,s.name service_name,e.name environment_name"+from()+" WHERE p.organization_id=? AND p.id=?",row,org,id).stream().findFirst().orElseThrow(this::missing);}
+    @Transactional public PolicyView create(UUID org,UUID actor,PolicyRequest r){validate(org,r);Instant now=Instant.now();Instant effective=r.effectiveFrom()==null?now:r.effectiveFrom();if(effective.isBefore(now))throw new ApiException(HttpStatus.BAD_REQUEST,"SLA_EFFECTIVE_DATE_IN_PAST","New policies cannot retroactively change incident targets");UUID id=UUID.randomUUID();jdbc.update("INSERT INTO sla_policies(id,organization_id,name,description,service_id,environment_id,severity,response_target_seconds,resolution_target_seconds,enabled,effective_from,timezone,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,org,r.name().trim(),r.description(),r.serviceId(),r.environmentId(),r.severity(),r.responseTargetSeconds(),r.resolutionTargetSeconds(),r.enabled(),Timestamp.from(effective),r.timezone(),actor,Timestamp.from(now),Timestamp.from(now));return get(org,id);}
+    @Transactional public PolicyView update(UUID org,UUID id,PolicyRequest r){get(org,id);validate(org,r);Instant now=Instant.now();Instant effective=r.effectiveFrom()!=null&&r.effectiveFrom().isAfter(now)?r.effectiveFrom():now;jdbc.update("UPDATE sla_policies SET name=?,description=?,service_id=?,environment_id=?,severity=?,response_target_seconds=?,resolution_target_seconds=?,enabled=?,effective_from=?,timezone=?,updated_at=? WHERE organization_id=? AND id=?",r.name().trim(),r.description(),r.serviceId(),r.environmentId(),r.severity(),r.responseTargetSeconds(),r.resolutionTargetSeconds(),r.enabled(),Timestamp.from(effective),r.timezone(),Timestamp.from(now),org,id);return get(org,id);}
+    @Transactional public PolicyView enabled(UUID org,UUID id,boolean enabled){get(org,id);jdbc.update("UPDATE sla_policies SET enabled=?,updated_at=? WHERE organization_id=? AND id=?",enabled,Timestamp.from(Instant.now()),org,id);return get(org,id);}
+    @Transactional public void delete(UUID org,UUID id){get(org,id);if(jdbc.queryForList("SELECT 1 FROM incident_sla_tracking WHERE organization_id=? AND policy_id=? LIMIT 1",Integer.class,org,id).isEmpty())jdbc.update("DELETE FROM sla_policies WHERE organization_id=? AND id=?",org,id);else jdbc.update("UPDATE sla_policies SET enabled=false,updated_at=? WHERE organization_id=? AND id=?",Timestamp.from(Instant.now()),org,id);}
+}

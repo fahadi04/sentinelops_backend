@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: optional:file:.env[.properties]
   application:
     name: sentinelops-api
   profiles:
@@ -50,8 +52,29 @@ sentinelops:
     refresh-cookie-name: sentinelops_refresh
     refresh-cookie-secure: ${AUTH_COOKIE_SECURE:false}
     refresh-cookie-path: /api/v1
+  ai:
+    provider: ${AI_PROVIDER:none}
+    base-url: ${AI_BASE_URL:https://api.openai.com/v1}
+    anthropic-base-url: ${AI_ANTHROPIC_BASE_URL:https://api.anthropic.com}
+    api-key: ${AI_API_KEY:}
+    max-output-tokens: ${AI_MAX_OUTPUT_TOKENS:1600}
+    timeout-seconds: ${AI_REQUEST_TIMEOUT_SECONDS:30}
+    retry-limit: ${AI_RETRY_LIMIT:3}
+    max-context-characters: ${AI_MAX_CONTEXT_CHARACTERS:12000}
+    max-requests-per-organization-per-day: ${AI_MAX_REQUESTS_PER_ORGANIZATION_PER_DAY:100}
+    max-concurrent-jobs: ${AI_MAX_CONCURRENT_JOBS:2}
+    max-chat-requests-per-user-per-minute: ${AI_MAX_CHAT_REQUESTS_PER_USER_PER_MINUTE:10}
+    poll-delay-ms: ${AI_POLL_DELAY_MS:1000}
+    worker:
+      enabled: ${AI_WORKER_ENABLED:true}
+    retention:
+      enabled: ${AI_RETENTION_ENABLED:true}
+    retention-days: ${AI_RETENTION_DAYS:90}
+    retention-cron: ${AI_RETENTION_CRON:0 30 3 * * *}
+  sla:
+    at-risk-ratio: ${SLA_AT_RISK_RATIO:0.8}
+    poll-interval-ms: ${SLA_POLL_INTERVAL_MS:15000}
 logging:
   structured:
     format:
       console: logstash
-

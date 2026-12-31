@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Min;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.CacheControl;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
@@ -49,13 +50,13 @@ public class ServiceController {
     ResponseEntity<Void> deleteEnvironment(@PathVariable UUID serviceId,@PathVariable UUID environmentId,Authentication auth) { services.deleteEnvironment(permissions.organizationId(auth),serviceId,environmentId); return ResponseEntity.noContent().build(); }
 
     @PostMapping("/services/{serviceId}/environments/{environmentId}/api-keys") @PreAuthorize("@organizationPermissions.canManageSettings(authentication)")
-    ResponseEntity<ApiKeyCreated> createKey(@PathVariable UUID serviceId,@PathVariable UUID environmentId,@Valid @RequestBody ApiKeyCreateRequest body,Authentication auth) { return ResponseEntity.status(HttpStatus.CREATED).body(services.createKey(permissions.organizationId(auth),permissions.userId(auth),serviceId,environmentId,body)); }
+    ResponseEntity<ApiKeyCreated> createKey(@PathVariable UUID serviceId,@PathVariable UUID environmentId,@Valid @RequestBody ApiKeyCreateRequest body,Authentication auth) { return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(services.createKey(permissions.organizationId(auth),permissions.userId(auth),serviceId,environmentId,body)); }
     @GetMapping("/services/{serviceId}/environments/{environmentId}/api-keys") @PreAuthorize("@organizationPermissions.canManageSettings(authentication)")
     java.util.List<ApiKeyView> keys(@PathVariable UUID serviceId,@PathVariable UUID environmentId,Authentication auth) { return services.listKeys(permissions.organizationId(auth),serviceId,environmentId); }
     @DeleteMapping("/api-keys/{keyId}") @PreAuthorize("@organizationPermissions.canManageSettings(authentication)")
     ResponseEntity<Void> revokeKey(@PathVariable UUID keyId,Authentication auth) { services.revokeKey(permissions.organizationId(auth),keyId); return ResponseEntity.noContent().build(); }
     @PostMapping("/api-keys/{keyId}/rotate") @PreAuthorize("@organizationPermissions.canManageSettings(authentication)")
-    ApiKeyCreated rotateKey(@PathVariable UUID keyId,Authentication auth) { return services.rotateKey(permissions.organizationId(auth),permissions.userId(auth),keyId); }
+    ResponseEntity<ApiKeyCreated> rotateKey(@PathVariable UUID keyId,Authentication auth) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(services.rotateKey(permissions.organizationId(auth),permissions.userId(auth),keyId)); }
 
     @PostMapping("/events/ingest")
     ResponseEntity<IngestResult> ingest(@RequestHeader(name="X-SentinelOps-Key",required=false) String key,@Valid @RequestBody IngestRequest body) { return ResponseEntity.status(HttpStatus.ACCEPTED).body(services.ingest(key,body)); }
